@@ -1,0 +1,491 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#2f7d3b"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<style>:root{color-scheme:light dark;padding-top:env(safe-area-inset-top,0px)}body{margin:0}[hidden]{display:none!important}</style>
+<title>Plant Growth Monitor</title>
+
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: one-column phone app. Sticky header, scrolling view, fixed bottom tab bar.
+   Palette: leaf (accent), water (soil/pump), sun (light), clay (alert), paper neutrals tinted green. */
+:root{
+  --bg:#f3f6ef; --surface:#ffffff; --surface2:#e8eee2; --line:#d5dfcb;
+  --fg:#16241a; --muted:#5b6b5e;
+  --leaf:#2f7d3b; --leaf-soft:#d9ecd8;
+  --water:#1b78b8; --water-soft:#d8eaf6;
+  --sun:#c88a0a; --sun-soft:#f7ebc8;
+  --clay:#c2452d; --clay-soft:#f8dcd5;
+  --lcd-bg:#8fc2d6; --lcd-fg:#0f2c3a;
+  --f-head:'Space Grotesk',system-ui,sans-serif; --f-body:'Inter',system-ui,sans-serif; --f-mono:'JetBrains Mono',ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0f1812; --surface:#17231b; --surface2:#1e2d23; --line:#2b3d30;
+  --fg:#e6efe6; --muted:#9bb0a0;
+  --leaf:#6cc27a; --leaf-soft:#1f3a25;
+  --water:#5bb2ec; --water-soft:#17344a;
+  --sun:#e6b94a; --sun-soft:#3d3314;
+  --clay:#ee7e66; --clay-soft:#432119;
+  --lcd-bg:#4f8fa6; --lcd-fg:#04202c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0f1812; --surface:#17231b; --surface2:#1e2d23; --line:#2b3d30;
+  --fg:#e6efe6; --muted:#9bb0a0;
+  --leaf:#6cc27a; --leaf-soft:#1f3a25;
+  --water:#5bb2ec; --water-soft:#17344a;
+  --sun:#e6b94a; --sun-soft:#3d3314;
+  --clay:#ee7e66; --clay-soft:#432119;
+  --lcd-bg:#4f8fa6; --lcd-fg:#04202c; color-scheme:dark}
+
+*{box-sizing:border-box}
+html,body{height:100%}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.45;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  padding-block:0 84px;-webkit-tap-highlight-color:transparent}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:10;background:var(--bg)}
+.wrap{max-width:560px;margin:0 auto}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:9;background:var(--bg);padding:14px 0 10px;display:flex;align-items:center;justify-content:space-between;gap:12px}
+h1{font:700 19px/1.1 var(--f-head);margin:0;letter-spacing:-.01em}
+.sub{font-size:12px;color:var(--muted);margin-top:2px}
+.src{font:500 11px var(--f-body);letter-spacing:.06em;text-transform:uppercase;padding:5px 10px;border-radius:99px;background:var(--leaf-soft);color:var(--leaf);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.src i{width:7px;height:7px;border-radius:50%;background:currentColor;animation:pulse 2s infinite}
+@keyframes pulse{50%{opacity:.3}}
+@media (prefers-reduced-motion:reduce){.src i{animation:none}}
+
+section.view{display:none;flex-direction:column;gap:14px;padding-bottom:8px}
+section.view.on{display:flex}
+
+/* status banner */
+.banner{display:flex;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--leaf-soft);color:var(--fg)}
+.banner.warn{background:var(--sun-soft)} .banner.bad{background:var(--clay-soft)}
+.banner b{font:700 15px var(--f-head)} .banner span{font-size:13px;color:var(--muted)}
+.leds{display:flex;gap:6px;margin-left:auto}
+.led{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.led.g.on{background:var(--leaf);box-shadow:0 0 8px var(--leaf)}
+.led.y.on{background:var(--sun);box-shadow:0 0 8px var(--sun)}
+.led.r.on{background:var(--clay);box-shadow:0 0 8px var(--clay)}
+
+/* plant hero */
+.hero{display:grid;grid-template-columns:132px 1fr;gap:14px;background:var(--surface);border-radius:18px;padding:14px;align-items:center}
+.hero svg{width:100%;height:auto;display:block}
+.big{font:700 46px/1 var(--f-head);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.big small{font:500 16px var(--f-body);color:var(--muted);margin-left:3px;letter-spacing:0}
+.lbl{font:500 11px var(--f-body);letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.delta{font-size:13px;color:var(--leaf);margin-top:6px}
+
+/* LCD replica */
+.lcd{background:var(--lcd-bg);color:var(--lcd-fg);font:500 15px/1.5 var(--f-mono);border-radius:10px;padding:10px 14px;border:3px solid var(--surface2);box-shadow:inset 0 0 0 1px rgba(0,0,0,.15);white-space:pre;overflow:hidden;letter-spacing:.04em}
+.lcdwrap{background:var(--surface);border-radius:18px;padding:12px 14px;display:flex;flex-direction:column;gap:8px}
+.lcdwrap .lbl{display:flex;justify-content:space-between}
+
+/* sensor grid */
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tile{background:var(--surface);border-radius:16px;padding:12px 14px;display:flex;flex-direction:column;gap:6px;min-width:0}
+.tile .v{font:700 28px/1 var(--f-head);font-variant-numeric:tabular-nums;letter-spacing:-.02em}
+.tile .v small{font:500 13px var(--f-body);color:var(--muted);margin-left:2px}
+.bar{height:6px;border-radius:99px;background:var(--surface2);overflow:hidden}
+.bar>div{height:100%;border-radius:99px;transition:width .5s}
+.tile .note{font-size:12px;color:var(--muted)}
+.tile.soil .bar>div{background:var(--water)} .tile.light .bar>div{background:var(--sun)} .tile.hum .bar>div{background:var(--water)} .tile.temp .bar>div{background:var(--clay)}
+
+/* pump */
+.pump{display:flex;align-items:center;gap:14px;background:var(--surface);border-radius:16px;padding:14px}
+.pump .ico{width:44px;height:44px;border-radius:12px;background:var(--surface2);display:grid;place-items:center;color:var(--muted)}
+.pump.on .ico{background:var(--water-soft);color:var(--water)}
+.pump b{font:700 16px var(--f-head);display:block}
+.pump span{font-size:13px;color:var(--muted)}
+.pill{margin-left:auto;font:600 12px var(--f-body);padding:5px 12px;border-radius:99px;background:var(--surface2);color:var(--muted)}
+.pump.on .pill{background:var(--water);color:#fff}
+
+/* cards, forms */
+.card{background:var(--surface);border-radius:16px;padding:14px;display:flex;flex-direction:column;gap:12px}
+.card h2{font:700 15px var(--f-head);margin:0}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:transparent;color:var(--fg);font:500 13px var(--f-body);padding:7px 13px;border-radius:99px;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--leaf);border-color:var(--leaf);color:#fff}
+.chip:focus-visible,.tab:focus-visible,button:focus-visible,input:focus-visible{outline:2px solid var(--water);outline-offset:2px}
+.btn{background:var(--leaf);color:#fff;border:0;font:600 14px var(--f-body);padding:11px 16px;border-radius:12px;cursor:pointer}
+.btn.ghost{background:var(--surface2);color:var(--fg)}
+.field{display:flex;flex-direction:column;gap:4px}
+.field label{display:flex;justify-content:space-between;font-size:13px}
+.field label output{font-family:var(--f-mono);color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--leaf)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;text-align:center}
+.stats div{background:var(--surface2);border-radius:10px;padding:8px 4px}
+.stats b{display:block;font:700 17px var(--f-head);font-variant-numeric:tabular-nums}
+.chartbox svg{width:100%;height:auto;display:block}
+.chartbox text{fill:var(--muted);font:11px var(--f-body)}
+
+/* log */
+.log{list-style:none;margin:0;padding:0;display:flex;flex-direction:column}
+.log li{display:flex;gap:10px;padding:10px 0;border-top:1px solid var(--line);font-size:14px}
+.log li:first-child{border-top:0}
+.log time{font:500 12px var(--f-mono);color:var(--muted);flex:none;padding-top:2px}
+.tag{font:600 10px var(--f-body);letter-spacing:.06em;text-transform:uppercase;padding:2px 7px;border-radius:6px;flex:none;align-self:flex-start;margin-top:2px}
+.tag.pump{background:var(--water-soft);color:var(--water)} .tag.alert{background:var(--clay-soft);color:var(--clay)} .tag.info{background:var(--surface2);color:var(--muted)}
+.empty{color:var(--muted);font-size:14px;padding:6px 0}
+.flow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font:600 13px var(--f-head)}
+.flow span{background:var(--leaf-soft);color:var(--leaf);padding:5px 10px;border-radius:8px}
+.flow em{color:var(--muted);font-style:normal}
+dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:6px 14px;font-size:13px}
+dt{color:var(--muted)} dd{margin:0;min-width:0}
+
+nav{position:fixed;left:0;right:0;bottom:0;z-index:9;background:var(--surface);border-top:1px solid var(--line);
+  padding:6px max(8px,env(safe-area-inset-right,0px)) calc(6px + env(safe-area-inset-bottom,0px)) max(8px,env(safe-area-inset-left,0px));display:flex;justify-content:center}
+nav div{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;width:100%;max-width:560px}
+.tab{background:none;border:0;color:var(--muted);font:500 11px var(--f-body);display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 0;border-radius:10px;cursor:pointer}
+.tab svg{width:22px;height:22px}
+.tab[aria-selected="true"]{color:var(--leaf);background:var(--leaf-soft)}
+</style></head><body>
+
+<div class="wrap">
+<header>
+  <div><h1>Plant Growth Monitor</h1><div class="sub">INVO-126 · Presidency University</div></div>
+  <div class="src" id="srcBadge"><i></i><span id="srcTxt">Demo</span></div>
+</header>
+
+<!-- LIVE -->
+<section class="view on" id="v-live">
+  <div class="banner" id="banner">
+    <div><b id="bTitle">Plant is healthy</b><br><span id="bSub">All readings in range</span></div>
+    <div class="leds" title="Status LEDs (D12, D13, D6)"><div class="led g" id="ledG"></div><div class="led y" id="ledY"></div><div class="led r" id="ledR"></div></div>
+  </div>
+
+  <div class="hero">
+    <svg viewBox="0 0 132 170" id="plant" role="img" aria-label="Plant drawing scaled to measured height"></svg>
+    <div>
+      <div class="lbl">Plant height</div>
+      <div class="big"><span id="hVal">0</span><small>cm</small></div>
+      <div class="delta" id="hDelta">+0.0 cm since start</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="tile temp"><div class="lbl">Temperature</div><div class="v"><span id="tVal">0</span><small>°C</small></div><div class="bar"><div id="tBar"></div></div><div class="note" id="tNote"></div></div>
+    <div class="tile hum"><div class="lbl">Humidity</div><div class="v"><span id="hmVal">0</span><small>%</small></div><div class="bar"><div id="hmBar"></div></div><div class="note" id="hmNote"></div></div>
+    <div class="tile soil"><div class="lbl">Soil moisture</div><div class="v"><span id="sVal">0</span><small>%</small></div><div class="bar"><div id="sBar"></div></div><div class="note" id="sNote"></div></div>
+    <div class="tile light"><div class="lbl">Sunlight</div><div class="v"><span id="lVal">0</span><small>%</small></div><div class="bar"><div id="lBar"></div></div><div class="note" id="lNote"></div></div>
+  </div>
+
+  <div class="pump" id="pump">
+    <div class="ico"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3s6 6.2 6 10.5A6 6 0 0 1 6 13.5C6 9.2 12 3 12 3z"/></svg></div>
+    <div><b>Water pump</b><span id="pumpTxt">Soil is above the set point</span></div>
+    <div class="pill" id="pumpPill">OFF</div>
+  </div>
+
+  <div class="lcdwrap">
+    <div class="lbl"><span>16×2 LCD mirror</span><span>I²C</span></div>
+    <div class="lcd" id="lcd"></div>
+  </div>
+</section>
+
+<!-- TRENDS -->
+<section class="view" id="v-trends">
+  <div class="card">
+    <h2>Trends</h2>
+    <div class="row" id="chips" role="group" aria-label="Choose reading"></div>
+    <div class="chartbox" id="chart"></div>
+    <div class="stats"><div><span class="lbl">Min</span><b id="stMin">–</b></div><div><span class="lbl">Average</span><b id="stAvg">–</b></div><div><span class="lbl">Max</span><b id="stMax">–</b></div></div>
+  </div>
+  <div class="card">
+    <h2>What the numbers show</h2>
+    <div id="insight" class="note" style="color:var(--muted);font-size:14px"></div>
+  </div>
+</section>
+
+<!-- LOG -->
+<section class="view" id="v-log">
+  <div class="card"><h2>Events</h2><ul class="log" id="logList"></ul></div>
+</section>
+
+<!-- SETUP -->
+<section class="view" id="v-setup">
+  <div class="card">
+    <h2>Data source</h2>
+    <div class="row" id="srcChips" role="group" aria-label="Data source">
+      <button class="chip" data-src="demo" aria-pressed="true">Demo simulation</button>
+      <button class="chip" data-src="manual" aria-pressed="false">Enter from LCD</button>
+      <button class="chip" data-src="bt" aria-pressed="false" id="btChip" hidden>Arduino (Bluetooth)</button>
+    </div>
+    <div class="note" id="srcHelp" style="font-size:13px;color:var(--muted)"></div>
+    <div id="bt" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div class="field"><label for="btDev">Paired Bluetooth device</label>
+        <select id="btDev" style="font:inherit;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:var(--fg)"></select></div>
+      <div class="row"><button class="btn" id="btGo">Connect</button><button class="btn ghost" id="btRefresh">Refresh list</button></div>
+      <div class="note" id="btStat" style="font-size:13px;color:var(--muted)">Pair the HC-05 in Android Bluetooth settings first (PIN 1234 or 0000).</div>
+    </div>
+    <div id="manual" hidden style="display:flex;flex-direction:column;gap:10px">
+      <div class="field"><label for="mT">Temperature <output id="oT"></output></label><input type="range" id="mT" min="0" max="50" step="1" value="28"></div>
+      <div class="field"><label for="mH">Humidity <output id="oH"></output></label><input type="range" id="mH" min="0" max="100" step="1" value="65"></div>
+      <div class="field"><label for="mS">Soil moisture <output id="oS"></output></label><input type="range" id="mS" min="0" max="100" step="1" value="55"></div>
+      <div class="field"><label for="mL">Sunlight <output id="oL"></output></label><input type="range" id="mL" min="0" max="100" step="1" value="70"></div>
+      <div class="field"><label for="mD">Plant height <output id="oD"></output></label><input type="range" id="mD" min="0" max="60" step="0.5" value="12"></div>
+      <button class="btn" id="mSave">Save this reading</button>
+    </div>
+  </div>
+  <div class="card">
+    <h2>Pump set point</h2>
+    <div class="field"><label for="thr">Pump turns on below <output id="oThr"></output></label><input type="range" id="thr" min="10" max="70" step="1" value="35"></div>
+    <div class="note" style="font-size:13px;color:var(--muted)">Same rule as the Arduino code: soil below the set point switches the relay on. It switches off again once soil is 15% above it.</div>
+    <button class="btn ghost" id="reset">Clear history and events</button>
+  </div>
+  <div class="card">
+    <h2>About this project</h2>
+    <div class="flow"><span>Sense</span><em>→</em><span>Process</span><em>→</em><span>Display</span><em>→</em><span>Act</span><em>→</em><span>Alert</span></div>
+    <dl>
+      <dt>Board</dt><dd>Arduino UNO</dd>
+      <dt>Sensors</dt><dd>HC-SR04 (height), DHT11 (temp, humidity), soil moisture, LDR (light)</dd>
+      <dt>Outputs</dt><dd>16×2 I²C LCD, relay + 5V pump, buzzer (D11), LEDs (D12, D13, D6)</dd>
+      <dt>Team</dt><dd>Nikhil N, Rehan Ahmed, R Samiksha, Alok Kumar Singh, Akash Gajakosh</dd>
+      <dt>Guide</dt><dd>Ms. K Akshatha, ECE</dd>
+    </dl>
+  </div>
+</section>
+</div>
+
+<nav><div role="tablist">
+  <button class="tab" role="tab" data-v="live" aria-selected="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21V11"/><path d="M12 11C12 7 9 5 5 5c0 4 2 6 7 6z"/><path d="M12 14c0-3 2.5-5 7-5 0 4-2.500 6-7 5z"/></svg>Live</button>
+  <button class="tab" role="tab" data-v="trends" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l5-6 4 3 8-9"/><path d="M3 21h18"/></svg>Trends</button>
+  <button class="tab" role="tab" data-v="log" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M8 6h12M8 12h12M8 18h12"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>Events</button>
+  <button class="tab" role="tab" data-v="setup" aria-selected="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Setup</button>
+</div></nav>
+
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+const clamp=(x,a,b)=>Math.max(a,Math.min(b,x));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+
+const METRICS={
+  t:{name:'Temperature',unit:'°C',min:10,max:45,dec:0,color:'--clay'},
+  h:{name:'Humidity',unit:'%',min:0,max:100,dec:0,color:'--water'},
+  s:{name:'Soil moisture',unit:'%',min:0,max:100,dec:0,color:'--water'},
+  l:{name:'Sunlight',unit:'%',min:0,max:100,dec:0,color:'--sun'},
+  d:{name:'Plant height',unit:'cm',min:null,max:null,dec:1,color:'--leaf'}
+};
+let S={
+  src:store.get('src','demo'), thr:store.get('thr',35), pump:false,
+  cur:{t:28,h:65,s:55,l:70,d:12}, hist:[], log:store.get('log',[]), metric:'s', start:null, tick:0
+};
+
+/* ---------- simulation ---------- */
+function rnd(a){return (Math.random()-.5)*a}
+function seedHistory(){
+  S.hist=[];let c={t:27,h:64,s:62,l:40,d:11.2},p=false;
+  const now=Date.now();
+  for(let i=47;i>=0;i--){
+    c=step(c,i,p);p=c._p;
+    S.hist.push({ts:now-i*3600e3*0.5,t:c.t,h:c.h,s:c.s,l:c.l,d:c.d,p:p});
+  }
+  S.cur=S.hist[S.hist.length-1];S.pump=S.cur.p;S.start=S.hist[0].d;
+}
+function step(c,i,p){
+  const hour=((new Date().getHours()+24-(i*0.5))%24+24)%24;
+  const sun=clamp(Math.sin((hour-6)/12*Math.PI),0,1);
+  const n={};
+  n.l=clamp(8+sun*88+rnd(8),0,100);
+  n.t=clamp(23+sun*8+rnd(1.2),12,44);
+  n.h=clamp(78-sun*22+rnd(3),20,95);
+  let s=c.s-(0.5+sun*0.9)+(p?9:0)+rnd(.4);
+  let np=p;if(!p&&s<S.thr)np=true;else if(p&&s>S.thr+15)np=false;
+  n.s=clamp(s,0,100);n.d=c.d+0.045+Math.random()*0.02;n._p=np;
+  return n;
+}
+function push(r,p){
+  r.ts=Date.now();r.p=p;
+  S.hist.push(r);if(S.hist.length>240)S.hist.shift();
+  S.cur=r;
+  if(p!==S.pump){S.pump=p;addLog('pump',p?'Pump switched ON (soil '+Math.round(r.s)+'%)':'Pump switched OFF (soil '+Math.round(r.s)+'%)')}
+  checkAlerts(r);
+}
+let lastAlert={};
+function checkAlerts(r){
+  const now=Date.now();
+  const a=[];
+  if(r.s<S.thr)a.push(['dry','Soil is dry: '+Math.round(r.s)+'%, below the '+S.thr+'% set point']);
+  if(r.t>35)a.push(['hot','High temperature: '+Math.round(r.t)+' °C']);
+  if(r.t<15)a.push(['cold','Low temperature: '+Math.round(r.t)+' °C']);
+  if(r.l<15&&daylight())a.push(['dim','Low light during the day: '+Math.round(r.l)+'%']);
+  a.forEach(([k,m])=>{if(!lastAlert[k]||now-lastAlert[k]>120000){lastAlert[k]=now;addLog('alert',m)}});
+}
+function daylight(){const h=new Date().getHours();return h>=8&&h<17}
+function addLog(type,msg){
+  S.log.unshift({ts:Date.now(),type,msg});S.log=S.log.slice(0,60);store.set('log',S.log);renderLog();
+}
+function tickDemo(){
+  const p=S.pump;const n=step(S.cur,0,p);const np=n._p;delete n._p;push(n,np);render();
+}
+
+/* ---------- status ---------- */
+function status(){
+  const r=S.cur;
+  const bad=[],warn=[];
+  if(r.s<S.thr)bad.push('Soil is dry');
+  if(r.t>35||r.t<15)bad.push('Temperature out of range');
+  if(r.l<15&&daylight())warn.push('Low light');
+  if(r.h<30)warn.push('Air is very dry');
+  return {bad,warn};
+}
+
+/* ---------- render ---------- */
+function fmt(x,d){return Number(x).toFixed(d)}
+function render(){
+  const r=S.cur;
+  $('hVal').textContent=fmt(r.d,1);
+  $('hDelta').textContent='+'+fmt(Math.max(0,r.d-S.start),1)+' cm since start';
+  $('tVal').textContent=Math.round(r.t);$('tBar').style.width=clamp((r.t-10)/35*100,0,100)+'%';
+  $('hmVal').textContent=Math.round(r.h);$('hmBar').style.width=r.h+'%';
+  $('sVal').textContent=Math.round(r.s);$('sBar').style.width=r.s+'%';
+  $('lVal').textContent=Math.round(r.l);$('lBar').style.width=r.l+'%';
+  $('tNote').textContent=r.t>35?'Too hot':r.t<15?'Too cold':'Comfortable';
+  $('hmNote').textContent=r.h<30?'Very dry air':r.h>85?'Very humid':'Good range';
+  $('sNote').textContent=r.s<S.thr?'Below set point':'Set point '+S.thr+'%';
+  $('lNote').textContent=r.l>66?'Bright':r.l>33?'Moderate':'Dim';
+  const st=status(),b=$('banner');
+  b.className='banner'+(st.bad.length?' bad':st.warn.length?' warn':'');
+  $('bTitle').textContent=st.bad.length?'Needs attention':st.warn.length?'Keep an eye on it':'Plant is healthy';
+  $('bSub').textContent=st.bad.concat(st.warn).join(' · ')||'All readings in range';
+  $('ledG').classList.toggle('on',!st.bad.length&&!st.warn.length);
+  $('ledY').classList.toggle('on',!st.bad.length&&st.warn.length>0);
+  $('ledR').classList.toggle('on',st.bad.length>0);
+  $('pump').classList.toggle('on',S.pump);
+  $('pumpPill').textContent=S.pump?'ON':'OFF';
+  $('pumpTxt').textContent=S.pump?'Watering until soil reaches '+(S.thr+15)+'%':'Soil is above the set point';
+  const l1=('T:'+Math.round(r.t)+'C H:'+Math.round(r.h)+'%').padEnd(16);
+  const l2=('Soil:'+Math.round(1023-r.s*7.1)+' cm:'+Math.round(r.d)).padEnd(16);
+  $('lcd').textContent=l1+'\n'+l2;
+  drawPlant(r.d);
+  if($('v-trends').classList.contains('on'))drawChart();
+}
+function renderLog(){
+  const ul=$('logList');
+  if(!S.log.length){ul.innerHTML='<li class="empty">No events yet. Pump changes and alerts appear here.</li>';return}
+  ul.innerHTML=S.log.map(e=>{
+    const t=new Date(e.ts);const hh=String(t.getHours()).padStart(2,'0')+':'+String(t.getMinutes()).padStart(2,'0');
+    const lab=e.type==='pump'?'Pump':e.type==='alert'?'Alert':'Info';
+    return '<li><time>'+hh+'</time><span class="tag '+e.type+'">'+lab+'</span><span>'+e.msg.replace(/</g,'&lt;')+'</span></li>';
+  }).join('');
+}
+
+/* plant drawing: stem height follows measured cm (0-50) */
+function drawPlant(d){
+  const h=clamp(d,0,50),stemH=14+h/50*104,baseY=132,topY=baseY-stemH;
+  let leaves='';const n=Math.max(1,Math.round(h/8)+1);
+  for(let i=0;i<n;i++){
+    const y=baseY-14-(i+.6)/(n+.2)*(stemH-14),side=i%2?1:-1,s=7+Math.min(i,3)*2.5+(h/50)*5;
+    leaves+='<path d="M66 '+y.toFixed(1)+' q'+(side*s*1.6).toFixed(1)+' '+(-s*.9).toFixed(1)+' '+(side*s*2.3).toFixed(1)+' '+(-s*.2).toFixed(1)+' q'+(-side*s*.7).toFixed(1)+' '+(s*1.2).toFixed(1)+' '+(-side*s*2.3).toFixed(1)+' '+(s*.2).toFixed(1)+'z" fill="var(--leaf)" opacity="'+(.7+.3*(i%2))+'"/>';
+  }
+  const soilCol=S.cur.s<S.thr?'#a8794f':'#6b4a30';
+  $('plant').innerHTML=
+   '<line x1="14" y1="'+(baseY-124)+'" x2="22" y2="'+(baseY-124)+'" stroke="var(--line)" stroke-width="1.5"/>'+
+   '<text x="26" y="'+(baseY-120)+'" font-size="9" fill="var(--muted)" font-family="Inter,sans-serif">50 cm</text>'+
+   '<line x1="14" y1="'+topY+'" x2="118" y2="'+topY+'" stroke="var(--leaf)" stroke-width="1" stroke-dasharray="3 3" opacity=".6"/>'+
+   '<path d="M66 '+baseY+' V'+topY+'" stroke="var(--leaf)" stroke-width="4" stroke-linecap="round" fill="none"/>'+leaves+
+   '<ellipse cx="66" cy="'+(topY-2)+'" rx="5" ry="7" fill="var(--leaf)"/>'+
+   '<path d="M38 132h56l-6 30a4 4 0 0 1-4 3H48a4 4 0 0 1-4-3z" fill="#b5654a"/>'+
+   '<rect x="34" y="128" width="64" height="8" rx="3" fill="#c97a5d"/>'+
+   '<rect x="38" y="130" width="56" height="5" fill="'+soilCol+'"/>';
+}
+
+/* chart */
+function drawChart(){
+  const m=METRICS[S.metric],data=S.hist.slice(-48).map(r=>r[S.metric]);
+  if(!data.length)return;
+  let lo=m.min,hi=m.max;
+  if(lo==null){lo=Math.floor(Math.min(...data)-1);hi=Math.ceil(Math.max(...data)+1)}
+  const W=320,H=170,L=34,R=10,T=10,B=24,pw=W-L-R,ph=H-T-B;
+  const x=i=>L+i/(data.length-1||1)*pw,y=v=>T+(1-(v-lo)/(hi-lo))*ph;
+  let g='';
+  for(let k=0;k<=4;k++){const v=lo+(hi-lo)*k/4,yy=y(v);
+    g+='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--line)" stroke-width="1"/><text x="'+(L-6)+'" y="'+(yy+4)+'" text-anchor="end">'+Math.round(v)+'</text>';}
+  const pts=data.map((v,i)=>x(i).toFixed(1)+','+y(v).toFixed(1));
+  let thr='';
+  if(S.metric==='s'){const yy=y(S.thr);thr='<line x1="'+L+'" x2="'+(W-R)+'" y1="'+yy+'" y2="'+yy+'" stroke="var(--clay)" stroke-dasharray="4 3"/><text x="'+(W-R)+'" y="'+(yy-4)+'" text-anchor="end" style="fill:var(--clay)">pump set point</text>'}
+  const col='var('+m.color+')',last=data[data.length-1];
+  $('chart').innerHTML='<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="'+m.name+' over the last '+data.length+' readings">'+g+thr+
+    '<polygon points="'+L+','+(T+ph)+' '+pts.join(' ')+' '+x(data.length-1)+','+(T+ph)+'" fill="'+col+'" opacity=".14"/>'+
+    '<polyline points="'+pts.join(' ')+'" fill="none" stroke="'+col+'" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>'+
+    '<circle cx="'+x(data.length-1)+'" cy="'+y(last)+'" r="4.5" fill="'+col+'"/>'+
+    '<text x="'+L+'" y="'+(H-6)+'">older</text><text x="'+(W-R)+'" y="'+(H-6)+'" text-anchor="end">now</text></svg>';
+  const sum=data.reduce((a,b)=>a+b,0);
+  $('stMin').textContent=fmt(Math.min(...data),m.dec)+m.unit;
+  $('stAvg').textContent=fmt(sum/data.length,m.dec)+m.unit;
+  $('stMax').textContent=fmt(Math.max(...data),m.dec)+m.unit;
+  insight(data);
+}
+function insight(){
+  const h=S.hist.slice(-48);if(!h.length)return;
+  const dry=h.filter(r=>r.s<S.thr).length,pumpOn=h.filter(r=>r.p).length;
+  const gain=h[h.length-1].d-h[0].d;
+  const hot=h.filter(r=>r.t>=28).length;
+  const parts=[];
+  parts.push('The plant grew '+fmt(Math.max(0,gain),1)+' cm over these '+h.length+' readings.');
+  parts.push('Soil dropped below the '+S.thr+'% set point in '+dry+' readings, and the pump ran in '+pumpOn+'.');
+  parts.push('Light and temperature rise and fall together during the day. Soil dries fastest when both are high.');
+  $('insight').innerHTML=parts.map(p=>'<p style="margin:0 0 8px">'+p+'</p>').join('');
+}
+
+/* ---------- UI wiring ---------- */
+function show(v){
+  document.querySelectorAll('section.view').forEach(s=>s.classList.toggle('on',s.id==='v-'+v));
+  document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.v===v));
+  if(v==='trends')drawChart();
+  window.scrollTo(0,0);
+}
+document.querySelectorAll('.tab').forEach(t=>t.addEventListener('click',()=>show(t.dataset.v)));
+
+$('chips').innerHTML=Object.keys(METRICS).map(k=>'<button class="chip" data-m="'+k+'" aria-pressed="'+(k===S.metric)+'">'+METRICS[k].name+'</button>').join('');
+$('chips').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;S.metric=b.dataset.m;
+  document.querySelectorAll('#chips .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.m===S.metric));drawChart()});
+
+function setSrc(s){
+  S.src=s;store.set('src',s);
+  document.querySelectorAll('#srcChips .chip').forEach(c=>c.setAttribute('aria-pressed',c.dataset.src===s));
+  $('manual').hidden=s!=='manual';$('bt').hidden=s!=='bt';
+  $('srcTxt').textContent=s==='demo'?'Demo':s==='bt'?'Arduino':'Manual';
+  $('srcHelp').textContent=s==='demo'
+    ?'Simulated sensor data, updated every 2 seconds. Use it to show how the app behaves.'
+    :s==='bt'?'Live readings from your Arduino through an HC-05 Bluetooth module.'
+    :'Read the values on the LCD of your prototype, set them below and save. Each save adds a reading.';
+  if(s==='bt')btList();
+  clearInterval(setSrc.t);
+  if(s==='demo')setSrc.t=setInterval(tickDemo,2000);
+}
+document.querySelectorAll('#srcChips .chip').forEach(c=>c.addEventListener('click',()=>setSrc(c.dataset.src)));
+
+const man=[['mT','oT','°C'],['mH','oH','%'],['mS','oS','%'],['mL','oL','%'],['mD','oD',' cm']];
+man.forEach(([i,o,u])=>{const f=()=>$(o).textContent=$(i).value+u;$(i).addEventListener('input',f);f()});
+$('mSave').addEventListener('click',()=>{
+  const r={t:+$('mT').value,h:+$('mH').value,s:+$('mS').value,l:+$('mL').value,d:+$('mD').value};
+  let p=S.pump;if(!p&&r.s<S.thr)p=true;else if(p&&r.s>S.thr+15)p=false;
+  push(r,p);addLog('info','Reading saved manually');render();show('live');
+});
+$('thr').value=S.thr;$('oThr').textContent=S.thr+'%';
+$('thr').addEventListener('input',()=>{S.thr=+$('thr').value;store.set('thr',S.thr);$('oThr').textContent=S.thr+'%';render()});
+$('reset').addEventListener('click',()=>{S.log=[];store.set('log',[]);const keep=S.cur;S.hist=[keep];S.start=keep.d;renderLog();render()});
+
+/* ---------- Arduino Bluetooth (Android app only) ---------- */
+const A=window.Android;
+if(A)$('btChip').hidden=false;
+function btList(){
+  if(!A)return;
+  let r;try{r=A.devices()}catch(e){r='[]'}
+  if(r==='PERM'){$('btStat').textContent='Allow Bluetooth permission, then tap Refresh list.';return}
+  let list=[];try{list=JSON.parse(r)}catch(e){}
+  $('btDev').innerHTML=list.length?list.map(d=>'<option value="'+d.addr+'">'+d.name.replace(/</g,'&lt;')+'</option>').join(''):'<option value="">No paired devices</option>';
+}
+$('btRefresh').addEventListener('click',btList);
+$('btGo').addEventListener('click',()=>{const a=$('btDev').value;if(A&&a){$('btStat').textContent='Connecting...';A.connect(a)}});
+window.onBtStatus=m=>{$('btStat').textContent=m};
+window.onArduinoLine=line=>{
+  const g=k=>{const m=new RegExp('(?:^|,)\\s*'+k+'\\s*:\\s*(-?[0-9.]+)').exec(line);return m?parseFloat(m[1]):null};
+  const t=g('T'),h=g('H'),s=g('S'),l=g('L'),d=g('D'),p=g('P');
+  if(t==null||s==null)return;
+  const c=S.cur;
+  push({t:t,h:h==null?c.h:h,s:clamp(s,0,100),l:l==null?c.l:clamp(l,0,100),d:d==null?c.d:d},p==null?S.pump:p>0);
+  render();
+};
+
+/* ---------- boot ---------- */
+seedHistory();
+if(!S.log.length){S.log=[{ts:Date.now()-60000,type:'info',msg:'App started in demo mode'}]}
+renderLog();render();setSrc(S.src);
+})();
+</script>
+</body></html>
